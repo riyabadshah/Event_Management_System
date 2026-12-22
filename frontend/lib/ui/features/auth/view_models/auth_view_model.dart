@@ -98,6 +98,63 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+    Future<bool> requestEmailOtp({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _authRepository.requestEmailOtp(
+        fullName: fullName,
+        email: email,
+        phone: phone,
+        password: password,
+      );
+      return true;
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Unable to send OTP. Please try again.';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _authRepository.verifyEmailOtp(
+        email: email,
+        otp: otp,
+      );
+      _rememberedIdentifier = _rememberMe ? email.trim() : null;
+      return true;
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'OTP verification failed. Please try again.';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> sendPasswordReset(String identifier) async {
     try {
       await _authRepository.sendPasswordReset(identifier: identifier);

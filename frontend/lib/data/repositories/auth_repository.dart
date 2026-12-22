@@ -37,6 +37,30 @@ class AuthRepository {
     );
   }
 
+    Future<void> requestEmailOtp({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) {
+    return _authService.requestEmailOtp(
+      fullName: fullName,
+      email: email,
+      phone: phone,
+      password: password,
+    );
+  }
+
+  Future<OrganizerUser> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) {
+    return _authService.verifyEmailOtp(
+      email: email,
+      otp: otp,
+    );
+  }
+
   Future<void> sendPasswordReset({required String identifier}) {
     return _authService.sendPasswordReset(identifier: identifier);
   }

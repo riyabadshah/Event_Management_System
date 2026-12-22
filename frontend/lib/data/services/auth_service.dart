@@ -14,7 +14,7 @@ class AuthException implements Exception {
 abstract class AuthService {
   bool get isDemoMode;
 
-  OrganizerUser? get currentUser;
+   OrganizerUser? get currentUser;
 
   Future<OrganizerUser> login({
     required String identifier,
@@ -27,6 +27,18 @@ abstract class AuthService {
     required String email,
     required String phone,
     required String password,
+  });
+
+  Future<void> requestEmailOtp({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  });
+
+  Future<OrganizerUser> verifyEmailOtp({
+    required String email,
+    required String otp,
   });
 
   Future<void> sendPasswordReset({required String identifier});
@@ -171,6 +183,30 @@ class DemoAuthService implements AuthService {
     return newUser;
   }
 
+  
+  @override
+  Future<void> requestEmailOtp({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    throw const AuthException(
+      'Email OTP verification requires the EventFlex backend.',
+    );
+  }
+
+  @override
+  Future<OrganizerUser> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    throw const AuthException(
+      'Email OTP verification requires the EventFlex backend.',
+    );
+  }
+
+  
   @override
   Future<void> sendPasswordReset({required String identifier}) async {
     await Future<void>.delayed(const Duration(milliseconds: 350));

@@ -147,6 +147,67 @@ class ApiAuthService implements AuthService {
     }
   }
 
+
+  @override
+  Future<void> requestEmailOtp({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/auth/register'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'name': fullName.trim(),
+          'email': email.trim().toLowerCase(),
+          'password': password,
+          'role': 'organizer',
+        }),
+      );
+
+      _decode(response);
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      debugPrint('EventFlex OTP request error: $e');
+      throw const AuthException(
+        'Cannot connect to EventFlex server. Check that the backend is running.',
+      );
+    }
+  }
+
+  @override
+  Future<OrganizerUser> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/auth/verify-otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'email': email.trim().toLowerCase(),
+          'otp': otp.trim(),
+        }),
+      );
+
+      final data = _decode(response);
+      _accessToken = data['access_token']?.toString();
+      _currentUser = _mapUser(data);
+      return _currentUser!;
+    } on AuthException {
+      rethrow;
+    } catch (e) {
+      debugPrint('EventFlex OTP verification error: $e');
+      throw const AuthException(
+        'Cannot connect to EventFlex server. Check that the backend is running.',
+      );
+    }
+  }
+
+
   @override
   Future<void> sendPasswordReset({required String identifier}) async {
     throw const AuthException(

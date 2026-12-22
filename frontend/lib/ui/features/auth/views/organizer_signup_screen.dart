@@ -1,3 +1,4 @@
+import 'package:frontend/ui/features/auth/views/email_otp_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/app/app_scope.dart';
 import 'package:frontend/ui/core/theme/app_theme.dart';
@@ -5,7 +6,7 @@ import 'package:frontend/ui/core/utils/validators.dart';
 import 'package:frontend/ui/core/widgets/app_buttons.dart';
 import 'package:frontend/ui/core/widgets/app_cards.dart';
 import 'package:frontend/ui/core/widgets/app_text_fields.dart';
-import 'package:frontend/ui/features/organizer/views/organizer_shell_screen.dart';
+
 
 /// Organizer / Customer Signup screen with full validation and demo mode disclosure.
 class OrganizerSignupScreen extends StatefulWidget {
@@ -39,6 +40,8 @@ class _OrganizerSignupScreenState extends State<OrganizerSignupScreen> {
     super.dispose();
   }
 
+  
+  
   Future<void> _submit() async {
     setState(() {
       _hasAttemptedSubmit = true;
@@ -49,34 +52,26 @@ class _OrganizerSignupScreenState extends State<OrganizerSignupScreen> {
     if (!formValid || !_acceptedTerms) return;
 
     final scope = EventFlexScope.of(context);
-    final ok = await scope.authViewModel.signup(
-      fullName: _nameController.text,
-      email: _emailController.text,
-      phone: _phoneController.text,
+    final email = _emailController.text.trim().toLowerCase();
+
+    final ok = await scope.authViewModel.requestEmailOtp(
+      fullName: _nameController.text.trim(),
+      email: email,
+      phone: _phoneController.text.trim(),
       password: _passwordController.text,
     );
 
     if (!mounted) return;
+
     if (ok) {
-      final organizerId = scope.authViewModel.currentUser?.id ?? 'org-demo-1';
-      await scope.organizerViewModel.initialize(organizerId: organizerId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Demo account ready for ${scope.authViewModel.currentUser?.firstName ?? 'Organizer'}!',
-          ),
-          backgroundColor: EventFlexTheme.successGreen,
-        ),
-      );
-      Navigator.of(context).pushAndRemoveUntil(
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const OrganizerShellScreen(),
+          builder: (_) => EmailOtpScreen(email: email),
         ),
-        (route) => false,
       );
     }
   }
+
 
   void _showTermsDialog() {
     showDialog<void>(
