@@ -205,11 +205,16 @@ app = FastAPI(title="EventFlex API", version="0.3.0", description="Development A
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origins=[
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+    ],
+    allow_origin_regex=r"https://.*",
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 bearer = HTTPBearer(auto_error=False)
 
