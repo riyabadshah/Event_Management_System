@@ -24,7 +24,8 @@ class _ServiceOwnerEntryScreenState extends State<ServiceOwnerEntryScreen> {
   String? _error;
 
   // Keep this URL aligned with your running backend.
-  static const String _baseUrl = 'http://127.0.0.1:8000';
+  static const String _baseUrl = 'https://event-management-system-xyrw.onrender.com';
+  
 
   @override
   void dispose() {

@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 class ApiAuthService implements AuthService {
   ApiAuthService({
     http.Client? client,
-    this.baseUrl = 'http://127.0.0.1:8000',
+    this.baseUrl = 'https://event-management-system-xyrw.onrender.com',
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
