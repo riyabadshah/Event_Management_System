@@ -28,6 +28,7 @@ elif DATABASE_URL.startswith("postgresql://"):
 SECRET_KEY = os.getenv("EVENTFLEX_SECRET_KEY", "CHANGE_THIS_DEV_SECRET_BEFORE_DEPLOYING")
 TOKEN_HOURS = int(os.getenv("TOKEN_HOURS", "24"))
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "")
 BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "EventFlex")
 
 
