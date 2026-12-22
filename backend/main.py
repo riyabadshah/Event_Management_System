@@ -16,12 +16,18 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./eventflex.db")
+DATABASE_URL = os.getenv(
+    "DATABASE_URL", "sqlite:///./eventflex.db"
+).strip()
+
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgres://"):]
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
+
 SECRET_KEY = os.getenv("EVENTFLEX_SECRET_KEY", "CHANGE_THIS_DEV_SECRET_BEFORE_DEPLOYING")
 TOKEN_HOURS = int(os.getenv("TOKEN_HOURS", "24"))
-
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
-BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "")
 BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "EventFlex")
 
 
