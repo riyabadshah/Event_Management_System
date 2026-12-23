@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import create_engine, ForeignKey, String, Integer, Float, DateTime, Text
+from sqlalchemy import create_engine, ForeignKey, String, Integer, Float, DateTime, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 
 load_dotenv()
@@ -200,6 +200,20 @@ class PendingRegistration(Base):
     last_sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class PendingServiceCategory(Base):
+    __tablename__ = "pending_service_categories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    category: Mapped[str] = mapped_column(String(80))
+
+
+class OwnerServiceCategory(Base):
+    __tablename__ = "owner_service_categories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    category: Mapped[str] = mapped_column(String(80))
+
+
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="EventFlex API", version="0.3.0", description="Development API for EventFlex; SQLite by default.")
 
@@ -265,6 +279,7 @@ class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     role: Role
+    categories: list[str] = Field(default_factory=list)
 
 
 class VerifyOTPIn(BaseModel):
@@ -291,6 +306,30 @@ def health(): return {"status": "ok", "database": "connected"}
 
 def register(data: RegisterIn, db: Session = Depends(get_db)):
     email = data.email.lower().strip()
+
+    allowed_categories = {
+        "decoration": "Decoration",
+        "catering": "Catering",
+    }
+    selected_categories = []
+
+    if data.role == Role.service_owner:
+        for category in data.categories:
+            key = category.strip().casefold()
+            if key not in allowed_categories:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Unsupported service category: {category}"
+                )
+            canonical = allowed_categories[key]
+            if canonical not in selected_categories:
+                selected_categories.append(canonical)
+
+        if not selected_categories:
+            raise HTTPException(
+                status_code=422,
+                detail="Select at least one service category."
+            )
 
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(
@@ -334,8 +373,18 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     # Email send hone se pehle database mein changes save nahi karte.
     send_otp_email(email, otp)
 
-    db.add(pending)
     try:
+        db.query(PendingServiceCategory).filter(
+            PendingServiceCategory.email == email
+        ).delete(synchronize_session=False)
+
+        for category in selected_categories:
+            db.add(PendingServiceCategory(
+                email=email,
+                category=category
+            ))
+
+        db.add(pending)
         db.commit()
     except Exception:
         db.rollback()
@@ -426,6 +475,22 @@ def verify_otp(data: VerifyOTPIn, db: Session = Depends(get_db)):
             "email": user.email,
             "role": user.role
         }
+        pending_categories = (
+            db.query(PendingServiceCategory)
+            .filter(PendingServiceCategory.email == email)
+            .all()
+        )
+
+        if user.role == "service_owner":
+            for item in pending_categories:
+                db.add(OwnerServiceCategory(
+                    user_id=user.id,
+                    category=item.category
+                ))
+
+        for item in pending_categories:
+            db.delete(item)
+
         db.delete(pending)
         db.commit()
     except Exception:
@@ -473,17 +538,73 @@ def create_requirement(event_id: int, data: RequirementIn, user: User = Depends(
 @app.get("/requirements")
 def list_requirements(user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = db.query(Requirement)
-    if user.role == "organizer": q = q.filter(Requirement.organizer_id == user.id)
-    else: q = q.filter(Requirement.status.in_(["open", "quoted"]))
+
+    if user.role == "organizer":
+        q = q.filter(Requirement.organizer_id == user.id)
+    else:
+        categories = [
+            item.category
+            for item in db.query(OwnerServiceCategory)
+            .filter(OwnerServiceCategory.user_id == user.id)
+            .all()
+        ]
+
+        if not categories:
+            return []
+
+        normalized_categories = [category.casefold() for category in categories]
+
+        q = q.filter(
+            Requirement.status.in_(["open", "quoted"]),
+            func.lower(Requirement.category).in_(normalized_categories)
+        )
+
     return q.order_by(Requirement.id.desc()).all()
 @app.post("/requirements/{requirement_id}/quotes", status_code=201)
 def send_quote(requirement_id: int, data: QuoteIn, user: User = Depends(require_role("service_owner")), db: Session = Depends(get_db)):
-    req = db.get(Requirement, requirement_id); business = db.get(Business, data.business_id)
-    if not req: raise HTTPException(404, "Requirement not found")
-    if not business or business.owner_id != user.id: raise HTTPException(403, "Business does not belong to your account")
-    if req.organizer_id == user.id: raise HTTPException(400, "Cannot quote your own requirement")
-    quote = Quote(requirement_id=req.id, business_id=business.id, owner_id=user.id, amount=data.amount, message=data.message)
-    req.status = "quoted"; db.add(quote); db.commit(); db.refresh(quote); return quote
+    req = db.get(Requirement, requirement_id)
+    business = db.get(Business, data.business_id)
+
+    if not req:
+        raise HTTPException(404, "Requirement not found")
+
+    if not business or business.owner_id != user.id:
+        raise HTTPException(403, "Business does not belong to your account")
+
+    if req.organizer_id == user.id:
+        raise HTTPException(400, "Cannot quote your own requirement")
+
+    owner_categories = [
+        item.category.casefold()
+        for item in db.query(OwnerServiceCategory)
+        .filter(OwnerServiceCategory.user_id == user.id)
+        .all()
+    ]
+
+    if not owner_categories or (req.category or "").casefold() not in owner_categories:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot quote a requirement outside your selected service categories."
+        )
+
+    if req.status not in ["open", "quoted"]:
+        raise HTTPException(
+            status_code=409,
+            detail="This requirement is no longer accepting quotations."
+        )
+
+    quote = Quote(
+        requirement_id=req.id,
+        business_id=business.id,
+        owner_id=user.id,
+        amount=data.amount,
+        message=data.message
+    )
+    req.status = "quoted"
+    db.add(quote)
+    db.commit()
+    db.refresh(quote)
+    return quote
 @app.get("/quotes")
 def list_quotes(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.role == "service_owner": return db.query(Quote).filter(Quote.owner_id == user.id).order_by(Quote.id.desc()).all()
