@@ -298,6 +298,25 @@ class TeamMemberIn(BaseModel): name: str; skills: str = ""; phone: str = ""; ava
 class AssignmentIn(BaseModel): team_member_id: int; task: str; duty_date: str; shift_time: str; instructions: str = ""
 class AttendanceIn(BaseModel): attendance_status: str = Field(pattern="^(present|absent|checked_in|checked_out)$")
 
+CATEGORY_ALIAS_GROUPS = [
+    {"photography & videography", "photography", "videography"},
+]
+
+def _category_key(category: str) -> str:
+    return " ".join((category or "").strip().casefold().split())
+
+def _expand_category_aliases(categories) -> set[str]:
+    expanded = set()
+    for category in categories:
+        key = _category_key(category)
+        if not key:
+            continue
+        expanded.add(key)
+        for group in CATEGORY_ALIAS_GROUPS:
+            if key in group:
+                expanded.update(group)
+    return expanded
+
 @app.get("/")
 def root(): return {"app": "EventFlex API", "docs": "/docs", "health": "/health"}
 @app.get("/health")
@@ -308,8 +327,17 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     email = data.email.lower().strip()
 
     allowed_categories = {
-        "decoration": "Decoration",
         "catering": "Catering",
+        "decoration": "Decoration",
+        "photography & videography": "Photography & Videography",
+        "photography": "Photography & Videography",
+        "videography": "Photography & Videography",
+        "lighting & sound": "Lighting & Sound",
+        "venue setup": "Venue Setup",
+        "event coordination": "Event Coordination",
+        "entertainment": "Entertainment",
+        "security": "Security",
+        "other services": "Other Services",
     }
     selected_categories = []
 
@@ -552,7 +580,7 @@ def list_requirements(user: User = Depends(current_user), db: Session = Depends(
         if not categories:
             return []
 
-        normalized_categories = [category.casefold() for category in categories]
+        normalized_categories = sorted(_expand_category_aliases(categories))
 
         q = q.filter(
             Requirement.status.in_(["open", "quoted"]),
@@ -581,7 +609,7 @@ def send_quote(requirement_id: int, data: QuoteIn, user: User = Depends(require_
         .all()
     ]
 
-    if not owner_categories or (req.category or "").casefold() not in owner_categories:
+    if not owner_categories or _category_key(req.category) not in _expand_category_aliases(owner_categories):
         raise HTTPException(
             status_code=403,
             detail="You cannot quote a requirement outside your selected service categories."
